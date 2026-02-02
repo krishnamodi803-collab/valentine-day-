@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Elusive Valentine's Day (Fixed)</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; }
+        html, body { width:100%; height:100%; overflow-x:hidden; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif; background: linear-gradient(135deg,#ffafbd,#ffc3a0); min-height:100vh; display:flex; justify-content:center; align-items:center; padding:10px; }
+        .container { text-align:center; width:100%; max-width:500px; padding:20px 15px; background:rgba(255,255,255,0.95); border-radius:20px; box-shadow:0 5px 20px rgba(0,0,0,0.1); position:relative; z-index:10; }
+        h1 { font-family:'Comic Sans MS',cursive; font-size:clamp(2rem,7vw,3rem); color:#d32f75; margin-bottom:8px; }
+        .subtitle { font-size:clamp(0.9rem,3.5vw,1.1rem); color:#666; margin-bottom:20px; }
+        .buttons-container { position:relative; height:250px; margin:30px auto; width:95%; max-width:400px; border-radius:15px; background-color:rgba(255,240,245,0.7); border:2px dashed #ff7eb3; overflow:hidden; }
+        .valentine-btn { width:120px; height:120px; border-radius:50%; display:flex; flex-direction:column; justify-content:center; align-items:center; font-size:clamp(0.9rem,3vw,1.1rem); font-weight:600; cursor:pointer; position:absolute; transition:transform 0.15s ease, box-shadow 0.15s ease; box-shadow:0 5px 15px rgba(0,0,0,0.15); border:none; z-index:20; overflow:hidden; }
+        .btn-heart { background:linear-gradient( to bottom right,#ff7eb3,#ff65a3); color:white; }
+        .btn-cupid { background:linear-gradient( to bottom right,#7afcff,#42c0fb); color:white; }
+        .valentine-btn i { font-size:clamp(2.2rem,8vw,2.8rem); margin-bottom:8px; }
+        .counter { margin-top:15px; font-size:clamp(0.9rem,3.5vw,1rem); color:#d32f75; font-weight:600; }
+        .instructions { margin-top:20px; background-color:rgba(255,255,255,0.8); padding:12px; border-radius:10px; font-size:clamp(0.85rem,3vw,0.95rem); color:#555; }
+        .message { position:fixed; top:50%; left:50%; transform:translate(-50%,-50%) scale(0); background:white; padding:25px 20px; border-radius:15px; box-shadow:0 10px 30px rgba(0,0,0,0.3); z-index:100; text-align:center; transition:transform 0.3s ease; width:85%; max-width:350px; display:none; }
+        .message.active { transform:translate(-50%,-50%) scale(1); display:block; }
+        .close-btn { background-color:#d32f75; color:white; border:none; padding:10px 25px; border-radius:50px; font-size:1rem; cursor:pointer; }
+        .overlay { position:fixed; top:0; left:0; width:100%; height:100%; background-color:rgba(0,0,0,0.5); z-index:99; display:none; }
+        .overlay.active { display:block; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Elusive Valentine's Day</h1>
+        <p class="subtitle">Try to catch the moving buttons! They'll run away when you try to click or tap them. Can you catch them?</p>
+
+        <div class="buttons-container" id="buttonsArea" aria-label="Game area">
+            <button class="valentine-btn btn-heart" id="heartBtn" role="button" aria-label="Be my valentine button" tabindex="0">
+                <i class="fas fa-heart" aria-hidden="true"></i>
+                <span>Be My Valentine?</span>
+            </button>
+            <button class="valentine-btn btn-cupid" id="cupidBtn" role="button" aria-label="Cupid's arrow button" tabindex="0">
+                <i class="fas fa-heart-arrow" aria-hidden="true"></i>
+                <span>Cupid's Arrow</span>
+            </button>
+        </div>
+
+        <div class="counter">
+            Attempts: <span id="attemptCount">0</span> | Near Misses: <span id="nearMissCount">0</span>
+        </div>
+
+        <div class="instructions">
+            <p><i class="fas fa-mobile-alt"></i> <strong>Mobile:</strong> Tap quickly to try to catch the buttons</p>
+            <p><i class="fas fa-desktop"></i> <strong>Desktop:</strong> Click or move pointer near the buttons to make them move</p>
+        </div>
+    </div>
+
+    <div class="overlay" id="overlay"></div>
+    <div class="message" id="message" role="dialog" aria-modal="true" aria-labelledby="messageTitle">
+        <h2 id="messageTitle">Happy Valentine's Day!</h2>
+        <p>You're persistent! Even though these buttons are elusive, just like love sometimes, your determination is admirable. ❤️</p>
+        <button class="close-btn" id="closeBtn">Continue the Chase!</button>
+    </div>
+
+    <script>
+        const heartBtn = document.getElementById('heartBtn');
+        const cupidBtn = document.getElementById('cupidBtn');
+        const buttonsArea = document.getElementById('buttonsArea');
+        const attemptCount = document.getElementById('attemptCount');
+        const nearMissCount = document.getElementById('nearMissCount');
+        const message = document.getElementById('message');
+        const overlay = document.getElementById('overlay');
+        const closeBtn = document.getElementById('closeBtn');
+
+        let attempts = 0;
+        let nearMisses = 0;
+        let lastMoveTime = 0;
+        const MOVE_COOLDOWN = 120; // ms
+
+        function updateAreaDimensions() {
+            return { width: buttonsArea.clientWidth, height: buttonsArea.clientHeight };
+        }
+
+        function getButtonSize(button) {
+            return { w: button.offsetWidth, h: button.offsetHeight };
+        }
+
+        function getRandomPositionFor(button) {
+            const area = updateAreaDimensions();
+            const size = getButtonSize(button);
+            const maxX = Math.max(0, area.width - size.w);
+            const maxY = Math.max(0, area.height - size.h);
+            const x = Math.random() * maxX;
+            const y = Math.random() * maxY;
+            return { x, y };
+        }
+
+        function moveButton(button) {
+            const pos = getRandomPositionFor(button);
+            // use left/top for simplicity (keeps transitions consistent)
+            button.style.left = pos.x + 'px';
+            button.style.top = pos.y + 'px';
+        }
+
+        function getButtonCenter(button) {
+            const rect = button.getBoundingClientRect();
+            return { x: rect.left + rect.width/2, y: rect.top + rect.height/2 };
+        }
+
+        function isNearButton(pointerX, pointerY, button, threshold = 80) {
+            const center = getButtonCenter(button);
+            const dx = pointerX - center.x;
+            const dy = pointerY - center.y;
+            const dist = Math.sqrt(dx*dx + dy*dy);
+            return dist < threshold;
+        }
+
+        function handleInteraction(e, button, synthetic=false) {
+            if (!synthetic) { e.preventDefault(); e.stopPropagation(); }
+
+            attempts++;
+            attemptCount.textContent = attempts;
+
+            const clientX = synthetic ? (getButtonCenter(button).x) : (e.clientX || (e.touches && e.touches[0] && e.touches[0].clientX) || 0);
+            const clientY = synthetic ? (getButtonCenter(button).y) : (e.clientY || (e.touches && e.touches[0] && e.touches[0].clientY) || 0);
+
+            if (isNearButton(clientX, clientY, button)) {
+                nearMisses++;
+                nearMissCount.textContent = nearMisses;
+            }
+
+            moveButton(heartBtn);
+            moveButton(cupidBtn);
+
+            if (attempts === 15) {
+                setTimeout(() => { message.classList.add('active'); overlay.classList.add('active'); }, 400);
+            }
+            return false;
+        }
+
+        // Pointer-based activation (unifies mouse/touch/pen)
+        ['pointerdown'].forEach(eventType => {
+            heartBtn.addEventListener(eventType, (e) => handleInteraction(e, heartBtn));
+            cupidBtn.addEventListener(eventType, (e) => handleInteraction(e, cupidBtn));
+        });
+
+        // Accessibility: keyboard activation
+        [heartBtn, cupidBtn].forEach(btn => {
+            btn.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    // treat as synthetic interaction centered on button
+                    handleInteraction(null, btn, true);
+                }
+            });
+        });
+
+        // Move when pointer gets close (desktop)
+        buttonsArea.addEventListener('pointermove', (e) => {
+            const now = Date.now();
+            if (now - lastMoveTime < MOVE_COOLDOWN) return;
+
+            if (isNearButton(e.clientX, e.clientY, heartBtn) || isNearButton(e.clientX, e.clientY, cupidBtn)) {
+                moveButton(heartBtn);
+                moveButton(cupidBtn);
+                lastMoveTime = now;
+                nearMisses++;
+                nearMissCount.textContent = nearMisses;
+            }
+        }, { passive: true });
+
+        // Prevent context menu on long press
+        [heartBtn, cupidBtn].forEach(b => b.addEventListener('contextmenu', e => e.preventDefault()));
+
+        // Close modal
+        closeBtn.addEventListener('click', () => { message.classList.remove('active'); overlay.classList.remove('active'); });
+        overlay.addEventListener('click', () => { message.classList.remove('active'); overlay.classList.remove('active'); });
+
+        // Initialize positions after load and on resize
+        function initPositions() {
+            // Ensure area dims calculated
+            moveButton(heartBtn);
+            moveButton(cupidBtn);
+        }
+
+        window.addEventListener('load', () => {
+            initPositions();
+            // minor reflow-safe retry
+            setTimeout(initPositions, 120);
+        });
+
+        window.addEventListener('resize', () => { setTimeout(initPositions, 80); });
+        window.addEventListener('orientationchange', () => { setTimeout(initPositions, 200); });
+    </script>
+</body>
+</html>
